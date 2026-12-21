@@ -3,17 +3,18 @@
 description="Wi-Fi access point service"
 
 supervisor="supervise-daemon"
+# runs as root: it creates the ap0 interface (iw), runs hostapd and dnsmasq, sets iptables NAT rules and changes the hub's Wi-Fi profiles (nmcli) (see the README)
 command="/usr/bin/python3"
 command_args="/opt/wifi-ap/server.py"
 pidfile="/var/run/wifi-ap.pid"
 output_log="/var/log/wifi-ap.log"
 error_log="/var/log/wifi-ap.log"
 
+export PYTHONDONTWRITEBYTECODE=1
 export WAP_PORT=8096
 export WAP_DATA=/opt/wifi-ap/data
 
 depend() {
-    need localmount
-    after api-ready networkmanager
-    provide wifi-ap
+	need localmount
+	after api-ready networkmanager
 }

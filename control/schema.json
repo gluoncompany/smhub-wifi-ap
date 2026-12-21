@@ -1,12 +1,19 @@
 {
-    "system": {
-        "iframe_port": {
-            "default": 8096,
-            "type": "integer"
-        },
-        "service": {
-            "default": true,
-            "type": "boolean"
-        }
+  "system": {
+    "iframe_port": {
+      "default": 8096,
+      "type": "integer"
+    },
+    "service": {
+      "default": true,
+      "type": "boolean"
+    },
+    "data_dir": {
+      "default": "/opt/wifi-ap/data",
+      "type": "path"
+    },
+    "icons": {
+      "icon": "icon.svg"
     }
+  }
 }
