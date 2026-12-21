@@ -1,0 +1,57 @@
+name: Release
+
+# After a push: when the version in control/control is new, hostapd is built from its sources
+# (hostapd/build-hostapd.sh), the app is packaged with smhub-community-apps/tools/apps.py and released.
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: Get the app
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: app
+          persist-credentials: false
+      - name: Is this version new?
+        id: version
+        run: |
+          version=$(sed -n 's/^Version: *//p' app/control/control | tr -d '\r ')
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          if gh release view "v$version" >/dev/null 2>&1; then
+            echo "new=false" >> "$GITHUB_OUTPUT"
+            echo "Version $version is released already. Raise Version in control/control for a new release." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "new=true" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Build hostapd for riscv64
+        if: steps.version.outputs.new == 'true'
+        run: |
+          sudo apt-get update -qq
+          sh app/hostapd/build-hostapd.sh
+          file app/app/hostapd app/app/hostapd_cli
+      - name: Get the packaging tool
+        if: steps.version.outputs.new == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: smlight-smhub/smhub-community-apps
+          path: list
+          persist-credentials: false
+      - name: Package the app
+        if: steps.version.outputs.new == 'true'
+        run: python3 list/tools/apps.py package app --out out
+      - name: Make the release
+        if: steps.version.outputs.new == 'true'
+        run: |
+          gh release create "v${{ steps.version.outputs.version }}" out/*.ipk --target "$GITHUB_SHA" --latest \
+            --title "${{ steps.version.outputs.version }}" --generate-notes
