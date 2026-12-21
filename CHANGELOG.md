@@ -1,5 +1,12 @@
 # Changelog
 
+## 1.1.0
+- Sign-in with the hub's own account (the same user and password as the hub's panel), checked by the hub's backend; when the hub asks for no sign-in, the app does not either and says so on its page.
+- Ready for the hub's **Apps > Community** list (smhub-services 2.2.2 or later): packaged with `tools/apps.py` of smhub-community-apps, released by a GitHub workflow, with an icon, a Spanish description and the hubs it is for.
+- The service no longer turns "Start with the hub" on by itself at every install; after an update it runs again only if it ran before.
+- `build.py`, `install-root.sh` and the local opkg feed are gone: install from the Community list or with `opkg install` of the release file.
+- hostapd is built from its sources by the release workflow.
+
 ## 1.0.8
 - The "Exclusive AP" option is gone: the hub Wi-Fi is always disconnected while the AP is on (AP + client at the same time did not work reliably on the AIC8800).
 - Removed what only existed for AP + client mode: the "Keep the hub Wi-Fi on 2.4 GHz" option (band lock), following the hub Wi-Fi channel (and HT40), and the "hub on 5 GHz" / "different channel" warnings. The automatic channel is always the least busy of 1, 6 and 11.

@@ -12,8 +12,8 @@ A small app for **SMLIGHT SMHUB OS** that creates a 2.4 GHz Wi-Fi network from t
 
 ## Requirements
 
-- SMHUB with **SMHUB OS 1.0.x** (tested on a **SMHUB Nano MG24**, SMHUB OS 1.0.2, AIC8800 Wi-Fi).
-- `hostapd` built for the hub (see below): the `wpa_supplicant` shipped with SMHUB OS has no AP mode and there is no `hostapd` package, so NetworkManager cannot create access points.
+- SMHUB with **SMHUB OS 1.0.x** (tested on a **SMHUB Nano MG24**, SMHUB OS 1.0.2, smhub-services 1.x and 2.x, AIC8800 Wi-Fi).
+- `hostapd`, bundled in the package (see Build): the `wpa_supplicant` shipped with SMHUB OS has no AP mode and there is no `hostapd` package, so NetworkManager cannot create access points.
 - Everything else is already in SMHUB OS: `iw`, `dnsmasq`, `iptables`, `nmcli`, `qrencode` and Python 3 (standard library only).
 
 **AIC8800 limitations (SMHUB Nano):**
@@ -27,12 +27,12 @@ A small app for **SMLIGHT SMHUB OS** that creates a 2.4 GHz Wi-Fi network from t
 |---|---|
 | `app/server.py` | HTTP server and API on port 8096. Creates `ap0` (`iw ... interface add ap0 type __ap`), keeps it unmanaged by NetworkManager, writes `hostapd.conf`, runs hostapd and dnsmasq, sets up NAT with dedicated iptables chains (`WIFIAP_*`), and cleans everything up when the AP is turned off |
 | `app/index.html` | Web UI (ES/EN) |
+| `app/hubauth.py` | Sign-in with the hub's account (see below) |
+| `app/icon.svg` | The app's icon |
 | `app/hostapd`, `app/hostapd_cli` | Static hostapd 2.11 for riscv64 (not in the repository, built with `hostapd/build-hostapd.sh`) |
 | `hostapd/` | Cross-compilation script and hostapd `.config` (nl80211, WPA2/WPA3-SAE, control interface; OpenSSL and libnl linked statically) |
-| `control/` | opkg metadata: `control`, `openrc`, `schema.json` (`iframe_port: 8096`), `postinst`, `prerm`, `postrm` |
-| `build.py` | Builds the `.ipk` with the Python standard library |
-| `feed-index.py` | Rebuilds the local opkg feed index with every package in the feed, so other local apps stay listed |
-| `install-root.sh` | Installs the package through a local opkg feed (`/opt/localfeed`) and restarts `smhub-services` so the app is registered in the panel |
+| `control/` | Package metadata: `control`, `schema.json` (`iframe_port: 8096`, data folder, icon, which hubs it is for), `openrc`, `postinst`, `prerm`, `postrm` |
+| `translations/` | The package description in other languages |
 
 API:
 
@@ -46,31 +46,49 @@ API:
 
 Settings are stored in `/opt/wifi-ap/data/config.json` (mode 600). Default network: `10.42.0.1/24`, DHCP range `.10`–`.250`.
 
-## Build
+## Sign-in
 
-1. Build hostapd on a Debian/Ubuntu x86_64 machine (cross-compiler, ~5 minutes):
+The app uses the **hub's own account**: the same user (e-mail) and password as the hub's panel. The app does not store passwords; it asks the hub's backend on `127.0.0.1:8000` to check them (`POST /api/v2/session` on smhub-services 2.x, `POST /api/v1/login/access-token` on 1.x) and then keeps its own session cookie for 7 days (`app/hubauth.py`). After 5 wrong passwords from one address it waits 5 minutes.
 
-   ```bash
-   sh hostapd/build-hostapd.sh
-   ```
+When the hub does not ask for a sign-in (no account set in the hub's security settings), anyone on the network can open the hub's panel, so the app does not ask either, and its page shows a warning. Set an account in the hub to protect both.
 
-   This leaves `app/hostapd` and `app/hostapd_cli`.
+## Why it runs as root
 
-2. Copy the repository to the hub (e.g. `~/smhub-wifi-ap`) and, from the hub web console or SSH:
+The hub shows **Runs as root** on the app's card. The app needs it because it creates the `ap0` interface (`iw`), runs hostapd and dnsmasq, adds its own iptables chains for NAT, writes `/etc/NetworkManager/conf.d/90-wifi-ap.conf` (so NetworkManager leaves `ap0` alone) and turns the hub's Wi-Fi profiles off and on again (`nmcli`). It touches nothing else and does not download or run code from elsewhere.
 
-   ```bash
-   cd ~/smhub-wifi-ap
-   python3 build.py
-   sudo sh install-root.sh
-   ```
+## Install
 
-Reload the panel: **wifi-ap** appears under Apps and in the sidebar. It can also be opened at `http://<hub-ip>:8096`.
+**From the hub** (smhub-services 2.2.2 or later): **Apps > Community**, then **wifi-ap** and **Install**. Hubs offer updates by themselves.
+
+**By hand** (also on smhub-services 1.x): download `wifi-ap_<version>_riscv64.ipk` from the [latest release](https://github.com/gluoncompany/smhub-wifi-ap/releases/latest), copy it to the hub and, in the hub's terminal or over SSH:
+
+```bash
+sudo opkg install ./wifi-ap_<version>_riscv64.ipk
+sudo rc-service smhub-services restart   # 1.x only: shows the app in the panel
+```
+
+The app is under **Apps** and in the menu, and also at `http://<hub-ip>:8096`.
 
 ## Uninstall
 
+**Remove** on the app's page in the hub, or `sudo opkg remove wifi-ap`.
+
+## Build
+
+hostapd is not in the repository: it is built from its sources for riscv64 on a Debian/Ubuntu x86_64 machine (cross-compiler, about 5 minutes), which leaves `app/hostapd` and `app/hostapd_cli`:
+
 ```bash
-sudo opkg remove wifi-ap
+sh hostapd/build-hostapd.sh
 ```
+
+Then the packaging tool of [smhub-community-apps](https://github.com/smlight-smhub/smhub-community-apps) makes the `.ipk`:
+
+```bash
+git clone https://github.com/smlight-smhub/smhub-community-apps
+python3 smhub-community-apps/tools/apps.py package . --out out
+```
+
+A push to `main` with a new `Version` in `control/control` makes the release by itself: `.github/workflows/release.yml` builds hostapd, packages the app and attaches the `.ipk` to the release.
 
 ## License
 
@@ -78,6 +96,6 @@ MIT, see [LICENSE](LICENSE). The bundled hostapd binary is built from the unmodi
 
 ## Notes
 
-- This is not an official SMLIGHT app. The app format was worked out by inspecting SMHUB OS 1.0.2 and may change in future releases.
+- This is not an official SMLIGHT app. It is listed in the hub's **Community** apps, which SMLIGHT does not check or support. Issues: [here](https://github.com/gluoncompany/smhub-wifi-ap/issues).
 - Turning the AP on or off never touches Ethernet. The hub's Wi-Fi connection is disconnected while the AP is on and restored when it is turned off (or when the service stops). The AP state survives reboots: if it was on, it comes back on and the hub Wi-Fi stays disconnected.
 - With **netconfig** 1.0.5 or later, the hub Wi-Fi controls are blocked in netconfig while the AP is on, so both apps never fight over the radio.
