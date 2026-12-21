@@ -1,12 +1,17 @@
 #!/usr/bin/env python3
 """Wi-Fi access point for SMHUB OS.
 
-Creates a virtual AP interface on the Wi-Fi radio (the hub stays connected as a client),
+Creates a virtual AP interface on the Wi-Fi radio (the hub Wi-Fi client is disconnected meanwhile),
 runs hostapd (bundled) + dnsmasq (DHCP/DNS) and shares the hub's internet with NAT.
 Python 3 standard library only.
 """
 import ipaddress, json, os, re, secrets, shutil, signal, string, subprocess, threading, time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+
+import sys  # noqa: E402
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import hubauth  # noqa: E402  sign-in with the hub's account
+hubauth.configure('wifi-ap', 'Wi-Fi AP')
 from urllib.parse import urlparse
 
 PORT = int(os.environ.get("WAP_PORT", "8096"))
@@ -666,6 +671,8 @@ class Handler(BaseHTTPRequestHandler):
         self.send(400, {"error": e.key, "args": e.args_})
 
     def do_GET(self):
+        if hubauth.guard(self):
+            return
         path = urlparse(self.path).path
         try:
             if path in ("/", "/index.html"):
@@ -682,6 +689,8 @@ class Handler(BaseHTTPRequestHandler):
             self.fail(e)
 
     def do_POST(self):
+        if hubauth.guard(self):
+            return
         path = urlparse(self.path).path
         try:
             n = int(self.headers.get("Content-Length") or 0)
